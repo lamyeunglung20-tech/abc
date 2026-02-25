@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>實驗數據繪圖器 / Lab Data Plotter</title>
+    
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        /* 隱藏數字輸入框箭頭 */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        /* 自定義淡入動畫 */
+        .fade-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen pb-20">
+
+    <!-- 頂部導航 -->
+    <div class="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-20">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-xl font-bold text-indigo-600 flex items-center gap-2">
+                📊 <span id="appTitle">實驗數據繪圖器</span>
+            </h1>
+            
+            <div class="flex items-center gap-3">
+                <!-- 語言選擇器 -->
+                <select onchange="changeLanguage(this.value)" class="text-sm border border-slate-300 rounded px-2 py-1 bg-slate-50 text-slate-600 focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <option value="zh-TW">繁體中文</option>
+                    <option value="en">English</option>
+                </select>
+
+                <button onclick="openConfirmModal()" id="resetBtn" class="text-sm text-red-500 hover:text-red-700 font-medium px-3 py-1 border border-red-200 rounded hover:bg-red-50 transition">
+                    重置
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
+        
+        <!-- 左側：輸入區 -->
+        <div class="lg:col-span-4 space-y-6">
+            
+            <!-- 1. 圖表設定 -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                <h2 id="sect1Title" class="font-bold text-slate-700 mb-4 border-b pb-2">1. 圖表設定</h2>
+                <div class="space-y-3">
+                    <div>
+                        <label id="lblChartTitle" class="block text-xs font-bold text-slate-500 mb-1">圖表標題</label>
+                        <input type="text" id="chartTitle" placeholder="例如：牛頓第二運動定律" class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label id="lblXAxis" class="block text-xs font-bold text-slate-500 mb-1">X 軸名稱</label>
+                            <input type="text" id="xAxisLabel" placeholder="例如：質量 (kg)" class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                        </div>
+                        <div>
+                            <label id="lblYAxis" class="block text-xs font-bold text-slate-500 mb-1">Y 軸名稱</label>
+                            <input type="text" id="yAxisLabel" placeholder="例如：加速度 (m/s²)" class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 數據輸入 -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col h-[400px]">
+                <div class="flex justify-between items-center mb-2 border-b pb-2">
+                    <h2 id="sect2Title" class="font-bold text-slate-700">2. 數據輸入</h2>
+                    <button id="btnAddRow" onclick="addRow()" class="text-xs bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full hover:bg-indigo-100 font-bold transition">
+                        + 新增列
+                    </button>
+                </div>
+                
+                <div class="flex-1 overflow-y-auto pr-1">
+                    <table class="w-full text-sm">
+                        <thead class="sticky top-0 bg-white shadow-sm z-10">
+                            <tr>
+                                <th id="thXData" class="text-left py-2 text-xs text-slate-500 w-[40%]">X 數據</th>
+                                <th id="thYData" class="text-left py-2 text-xs text-slate-500 w-[40%]">Y 數據</th>
+                                <th class="w-[20%]"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataTableBody">
+                            <!-- JS 自動產生 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <button id="btnGenerate" onclick="generateChart()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md font-bold text-lg transition transform active:scale-95">
+                開始繪圖
+            </button>
+        </div>
+
+        <!-- 右側：圖表區 -->
+        <div class="lg:col-span-8">
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 h-full min-h-[500px] flex flex-col relative">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3">
+                    <h2 id="sect3Title" class="font-bold text-slate-700">3. 結果圖表</h2>
+                    
+                    <div class="flex flex-wrap items-center gap-4 text-sm">
+                        <label class="flex items-center gap-2 cursor-pointer select-none">
+                            <input type="checkbox" id="showLine" onchange="updateChartVisibility()" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500">
+                            <span id="lblConnect">連線</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer select-none">
+                            <input type="checkbox" id="showTrend" onchange="updateChartVisibility()" class="w-4 h-4 text-amber-500 rounded focus:ring-amber-500">
+                            <span id="lblTrend">最佳擬合線</span>
+                        </label>
+                        <!-- 下載按鈕 -->
+                        <button onclick="downloadChart()" id="btnDownload" class="flex items-center gap-1 px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded border border-slate-300 transition text-xs font-bold">
+                            📥 下載圖表
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex-1 relative w-full h-full flex items-center justify-center bg-slate-50 rounded-lg border border-slate-100 overflow-hidden">
+                    <!-- 為了確保下載時背景為白色，我們在 Canvas 後面加一個白色背景層 -->
+                    <div class="absolute inset-0 bg-white"></div>
+                    <canvas id="myChart" class="relative z-10"></canvas>
+                    
+                    <div id="emptyState" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 pointer-events-none z-20 bg-slate-50">
+                        <div class="text-5xl mb-3">📉</div>
+                        <p id="txtWaiting" class="text-base font-medium">等待數據中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自定義模態視窗 (取代原生 confirm/alert) -->
+    <div id="customModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 fade-in">
+            <h3 id="modalTitle" class="text-lg font-bold text-slate-800 mb-2">提示</h3>
+            <p id="modalMessage" class="text-slate-600 mb-6">內容...</p>
+            <div class="flex justify-end gap-3">
+                <button id="modalCancelBtn" onclick="closeModal()" class="px-4 py-2 text-slate-500 hover:bg-slate-100 rounded-lg font-medium transition">取消</button>
+                <button id="modalConfirmBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition shadow-md">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript 邏輯 -->
+    <script>
+        // 語言設定
+        let currentLang = 'zh-TW';
+        
+        const translations = {
+            'zh-TW': {
+                appTitle: "實驗數據繪圖器",
+                resetBtn: "重置",
+                sect1Title: "1. 圖表設定",
+                lblChartTitle: "圖表標題",
+                chartTitlePh: "例如：牛頓第二運動定律",
+                lblXAxis: "X 軸名稱",
+                xAxisPh: "例如：質量 (kg)",
+                lblYAxis: "Y 軸名稱",
+                yAxisPh: "例如：加速度 (m/s²)",
+                sect2Title: "2. 數據輸入",
+                btnAddRow: "+ 新增列",
+                thXData: "X 數據",
+                thYData: "Y 數據",
+                btnGenerate: "開始繪圖",
+                sect3Title: "3. 結果圖表",
+                lblConnect: "連線",
+                lblTrend: "最佳擬合線", // Updated
+                btnDownload: "📥 下載圖表",
+                txtWaiting: "等待數據中...",
+                // Modal & Alerts
+                modalTitleNotice: "提示",
+                modalTitleReset: "重置確認",
+                modalMsgReset: "確定要清空所有數據嗎？此動作無法復原。",
+                btnCancel: "取消",
+                btnConfirmReset: "確定重置",
+                btnKnown: "知道了",
+                msgMinRow: "請至少保留一列數據！",
+                msgInvalidData: "請輸入至少一組有效的 X, Y 數據！",
+                msgNoChart: "目前沒有圖表可供下載，請先輸入數據並繪圖！",
+                // Chart Defaults
+                defaultChartTitle: "實驗數據圖表",
+                defaultX: "X 軸",
+                defaultY: "Y 軸",
+                datasetLabel: "實驗數據",
+                trendlineLabel: "最佳擬合線" // Updated
+            },
+            'en': {
+                appTitle: "Lab Data Plotter",
+                resetBtn: "Reset",
+                sect1Title: "1. Chart Settings",
+                lblChartTitle: "Chart Title",
+                chartTitlePh: "Ex: Newton's Second Law",
+                lblXAxis: "X-Axis Label",
+                xAxisPh: "Ex: Mass (kg)",
+                lblYAxis: "Y-Axis Label",
+                yAxisPh: "Ex: Acceleration (m/s²)",
+                sect2Title: "2. Data Input",
+                btnAddRow: "+ Add Row",
+                thXData: "X Data",
+                thYData: "Y Data",
+                btnGenerate: "Plot Graph",
+                sect3Title: "3. Result Chart",
+                lblConnect: "Connect Lines",
+                lblTrend: "Line of Best Fit",
+                btnDownload: "📥 Download Chart",
+                txtWaiting: "Waiting for data...",
+                // Modal & Alerts
+                modalTitleNotice: "Notice",
+                modalTitleReset: "Reset Confirmation",
+                modalMsgReset: "Are you sure you want to clear all data? This cannot be undone.",
+                btnCancel: "Cancel",
+                btnConfirmReset: "Confirm Reset",
+                btnKnown: "Got it",
+                msgMinRow: "Please keep at least one row of data!",
+                msgInvalidData: "Please enter at least one valid set of X, Y data!",
+                msgNoChart: "No chart available to download. Please plot data first!",
+                // Chart Defaults
+                defaultChartTitle: "Experimental Data Chart",
+                defaultX: "X Axis",
+                defaultY: "Y Axis",
+                datasetLabel: "Experimental Data",
+                trendlineLabel: "Line of Best Fit"
+            }
+        };
+
+        // 數據狀態
+        let dataPoints = [
+            { id: 1, x: '', y: '' },
+            { id: 2, x: '', y: '' },
+            { id: 3, x: '', y: '' }
+        ];
+        let chartInstance = null;
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            renderTable();
+            changeLanguage('zh-TW'); // 預設語言
+        });
+
+        // --- 語言切換功能 ---
+        function changeLanguage(lang) {
+            currentLang = lang;
+            const t = translations[lang];
+
+            // 更新 DOM 文字
+            document.getElementById('appTitle').innerText = t.appTitle;
+            document.getElementById('resetBtn').innerText = t.resetBtn;
+            document.getElementById('sect1Title').innerText = t.sect1Title;
+            document.getElementById('lblChartTitle').innerText = t.lblChartTitle;
+            document.getElementById('chartTitle').placeholder = t.chartTitlePh;
+            document.getElementById('lblXAxis').innerText = t.lblXAxis;
+            document.getElementById('xAxisLabel').placeholder = t.xAxisPh;
+            document.getElementById('lblYAxis').innerText = t.lblYAxis;
+            document.getElementById('yAxisLabel').placeholder = t.yAxisPh;
+            document.getElementById('sect2Title').innerText = t.sect2Title;
+            document.getElementById('btnAddRow').innerText = t.btnAddRow;
+            document.getElementById('thXData').innerText = t.thXData;
+            document.getElementById('thYData').innerText = t.thYData;
+            document.getElementById('btnGenerate').innerText = t.btnGenerate;
+            document.getElementById('sect3Title').innerText = t.sect3Title;
+            document.getElementById('lblConnect').innerText = t.lblConnect;
+            document.getElementById('lblTrend').innerText = t.lblTrend;
+            document.getElementById('btnDownload').innerText = t.btnDownload;
+            document.getElementById('txtWaiting').innerText = t.txtWaiting;
+            document.getElementById('modalCancelBtn').innerText = t.btnCancel;
+
+            // 如果圖表已存在，重新繪製以更新圖例語言
+            if (chartInstance) {
+                generateChart();
+            }
+        }
+
+        // --- 模態視窗控制 ---
+        const modal = document.getElementById('customModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalMessage = document.getElementById('modalMessage');
+        const confirmBtn = document.getElementById('modalConfirmBtn');
+        const cancelBtn = document.getElementById('modalCancelBtn');
+
+        function showCustomAlert(titleKey, msgKey) {
+            const t = translations[currentLang];
+            const title = t[titleKey] || titleKey || t.modalTitleNotice;
+            const msg = t[msgKey] || msgKey;
+
+            modalTitle.innerText = title;
+            modalMessage.innerText = msg;
+            cancelBtn.style.display = 'none';
+            confirmBtn.onclick = closeModal;
+            confirmBtn.innerText = t.btnKnown;
+            confirmBtn.className = "px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium w-full";
+            modal.classList.remove('hidden');
+        }
+
+        function openConfirmModal() {
+            const t = translations[currentLang];
+            modalTitle.innerText = t.modalTitleReset;
+            modalMessage.innerText = t.modalMsgReset;
+            cancelBtn.style.display = 'block';
+            confirmBtn.innerText = t.btnConfirmReset;
+            confirmBtn.className = "px-4 py-2 bg-red-500 text-white rounded-lg font-medium hover:bg-red-600 transition shadow-md";
+            
+            confirmBtn.onclick = () => {
+                performReset();
+                closeModal();
+            };
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+        }
+
+        // --- 表格邏輯 ---
+        function renderTable() {
+            const tbody = document.getElementById('dataTableBody');
+            tbody.innerHTML = '';
+
+            dataPoints.forEach((point) => {
+                const tr = document.createElement('tr');
+                tr.className = "group hover:bg-slate-50 transition";
+                tr.innerHTML = `
+                    <td class="p-1">
+                        <input type="number" value="${point.x}" oninput="updateData(${point.id}, 'x', this.value)" 
+                            class="w-full p-2 border border-slate-200 rounded focus:ring-2 focus:ring-indigo-500 outline-none bg-white" placeholder="0">
+                    </td>
+                    <td class="p-1">
+                        <input type="number" value="${point.y}" oninput="updateData(${point.id}, 'y', this.value)" 
+                            class="w-full p-2 border border-slate-200 rounded focus:ring-2 focus:ring-indigo-500 outline-none bg-white" placeholder="0">
+                    </td>
+                    <td class="text-center">
+                        <button onclick="removeRow(${point.id})" class="text-slate-300 hover:text-red-500 p-2 transition" title="Delete">✕</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function updateData(id, field, value) {
+            const point = dataPoints.find(p => p.id === id);
+            if (point) point[field] = value;
+        }
+
+        function addRow() {
+            const newId = dataPoints.length > 0 ? Math.max(...dataPoints.map(p => p.id)) + 1 : 1;
+            dataPoints.push({ id: newId, x: '', y: '' });
+            renderTable();
+        }
+
+        function removeRow(id) {
+            if (dataPoints.length <= 1) {
+                showCustomAlert("modalTitleNotice", "msgMinRow");
+                return;
+            }
+            dataPoints = dataPoints.filter(p => p.id !== id);
+            renderTable();
+        }
+
+        function performReset() {
+            dataPoints = [{ id: 1, x: '', y: '' }, { id: 2, x: '', y: '' }];
+            document.getElementById('chartTitle').value = '';
+            document.getElementById('xAxisLabel').value = '';
+            document.getElementById('yAxisLabel').value = '';
+            document.getElementById('showLine').checked = false;
+            document.getElementById('showTrend').checked = false;
+            
+            if(chartInstance) {
+                chartInstance.destroy();
+                chartInstance = null;
+            }
+            document.getElementById('emptyState').style.display = 'flex';
+            renderTable();
+        }
+
+        // --- 圖表邏輯 ---
+        function calculateTrendline(data) {
+            const n = data.length;
+            if (n < 2) return null;
+            let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+            data.forEach(p => {
+                sumX += p.x; sumY += p.y;
+                sumXY += p.x * p.y; sumXX += p.x * p.x;
+            });
+            const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+            const intercept = (sumY - slope * sumX) / n;
+            const minX = Math.min(...data.map(p => p.x));
+            const maxX = Math.max(...data.map(p => p.x));
+            return [{ x: minX, y: slope * minX + intercept }, { x: maxX, y: slope * maxX + intercept }];
+        }
+
+        function generateChart() {
+            const t = translations[currentLang];
+            const validData = dataPoints
+                .filter(p => p.x !== '' && p.y !== '')
+                .map(p => ({ x: parseFloat(p.x), y: parseFloat(p.y) }))
+                .sort((a, b) => a.x - b.x);
+
+            if (validData.length === 0) {
+                if (window.event && window.event.type === 'click' && window.event.target.id === 'btnGenerate') {
+                     showCustomAlert("modalTitleNotice", "msgInvalidData");
+                }
+                return;
+            }
+
+            document.getElementById('emptyState').style.display = 'none';
+
+            const title = document.getElementById('chartTitle').value || t.defaultChartTitle;
+            const xLabel = document.getElementById('xAxisLabel').value || t.defaultX;
+            const yLabel = document.getElementById('yAxisLabel').value || t.defaultY;
+            const showLine = document.getElementById('showLine').checked;
+            const showTrend = document.getElementById('showTrend').checked;
+
+            let datasets = [{
+                label: t.datasetLabel,
+                data: validData,
+                backgroundColor: '#4f46e5',
+                borderColor: '#4f46e5',
+                borderWidth: 2,
+                pointRadius: 6,
+                showLine: showLine,
+                tension: 0.1
+            }];
+
+            if (showTrend) {
+                const trendData = calculateTrendline(validData);
+                if (trendData) {
+                    datasets.push({
+                        label: t.trendlineLabel,
+                        data: trendData,
+                        type: 'line',
+                        borderColor: '#f59e0b',
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        pointRadius: 0,
+                        fill: false
+                    });
+                }
+            }
+
+            if (chartInstance) chartInstance.destroy();
+
+            const ctx = document.getElementById('myChart').getContext('2d');
+            
+            // 註冊一個簡單的插件來繪製白色背景 (解決 PNG 下載透明問題)
+            const whiteBackgroundPlugin = {
+                id: 'customCanvasBackgroundColor',
+                beforeDraw: (chart) => {
+                    const ctx = chart.canvas.getContext('2d');
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'destination-over';
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(0, 0, chart.width, chart.height);
+                    ctx.restore();
+                }
+            };
+
+            chartInstance = new Chart(ctx, {
+                type: 'scatter',
+                data: { datasets: datasets },
+                plugins: [whiteBackgroundPlugin],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: { display: true, text: title, font: { size: 18 } },
+                        legend: { position: 'bottom' }
+                    },
+                    scales: {
+                        x: { type: 'linear', position: 'bottom', title: { display: true, text: xLabel } },
+                        y: { title: { display: true, text: yLabel } }
+                    }
+                }
+            });
+        }
+
+        function updateChartVisibility() {
+            if (chartInstance) generateChart();
+        }
+
+        // --- 下載功能 ---
+        function downloadChart() {
+            if (!chartInstance) {
+                showCustomAlert("modalTitleNotice", "msgNoChart");
+                return;
+            }
+            
+            const canvas = document.getElementById('myChart');
+            
+            // 建立虛擬連結進行下載
+            const link = document.createElement('a');
+            link.download = 'chart_data.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+    </script>
+</body>
+</html>
